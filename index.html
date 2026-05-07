@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Konverter Gambar ke PNG</title>
+    <!-- Tailwind CSS untuk styling modern dan responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Animasi sederhana untuk notifikasi pop-up */
+        .toast-enter {
+            opacity: 0;
+            transform: translateY(100%);
+        }
+        .toast-enter-active {
+            opacity: 1;
+            transform: translateY(0);
+            transition: opacity 300ms, transform 300ms;
+        }
+        .toast-leave {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .toast-leave-active {
+            opacity: 0;
+            transform: translateY(100%);
+            transition: opacity 300ms, transform 300ms;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-800">
+
+    <div class="max-w-5xl mx-auto px-4 py-8 md:py-12">
+        <!-- Header -->
+        <header class="text-center mb-10">
+            <h1 class="text-3xl md:text-4xl font-bold text-slate-900 mb-3">Konverter Gambar ke PNG</h1>
+            <p class="text-slate-600 max-w-2xl mx-auto">
+                Ubah gambar JPG, WEBP, atau format lainnya menjadi PNG secara instan. 
+                Dapatkan <i>Direct Link</i> publik untuk digunakan di tag HTML atau unduh hasilnya.
+            </p>
+        </header>
+
+        <!-- Area Pengaturan API ImgBB (Tersimpan Otomatis) -->
+        <div class="bg-blue-50 rounded-2xl shadow-sm border border-blue-100 p-5 md:p-6 mb-6">
+            <h3 class="text-sm font-bold text-blue-900 mb-2">Pengaturan Link Publik (Tersimpan Otomatis)</h3>
+            <p class="text-xs text-blue-700 mb-3">
+                Aplikasi ini mengunggah gambar ke server <a href="https://api.imgbb.com/" target="_blank" class="underline font-semibold hover:text-blue-900">ImgBB</a> untuk memberikan Anda link publik (seperti <code>https://i.ibb.co/...png</code>). API Key Anda akan tersimpan di browser secara aman.
+            </p>
+            <div class="flex gap-2">
+                <input type="text" id="api-key-input" placeholder="Masukkan API Key ImgBB di sini..." class="flex-grow bg-white border border-blue-200 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition-colors">
+            </div>
+        </div>
+
+        <!-- Area Upload (Drag & Drop) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 md:p-10 mb-10 transition-all duration-200" id="drop-zone">
+            <input type="file" id="file-input" class="hidden" multiple accept="image/jpeg, image/jpg, image/jfif, image/png, image/webp">
+            
+            <div class="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-8 text-center hover:bg-slate-50 hover:border-blue-400 cursor-pointer transition-colors" id="drop-area" onclick="document.getElementById('file-input').click()">
+                <svg class="w-16 h-16 text-blue-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                </svg>
+                <h3 class="text-lg font-semibold text-slate-700 mb-1">Klik untuk memilih gambar atau seret ke sini</h3>
+                <p class="text-sm text-slate-500">Mendukung format JPG, JPEG, JFIF, WEBP, PNG (Bisa pilih banyak)</p>
+            </div>
+        </div>
+
+        <!-- Area Hasil Konversi -->
+        <div id="results-container" class="hidden">
+            <h2 class="text-xl font-bold text-slate-800 mb-4 flex items-center justify-between">
+                <span>Hasil Konversi PNG</span>
+                <button onclick="clearAll()" class="text-sm text-red-500 hover:text-red-700 font-medium px-3 py-1 bg-red-50 hover:bg-red-100 rounded-lg transition-colors">
+                    Hapus Semua
+                </button>
+            </h2>
+            <div id="results-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Card gambar akan ditambahkan di sini melalui JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification (Pesan pop-up) -->
+    <div id="toast" class="fixed bottom-5 left-1/2 transform -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-full shadow-lg font-medium text-sm transition-all duration-300 opacity-0 pointer-events-none z-50 flex items-center gap-2 translate-y-10">
+        <svg class="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+        <span id="toast-message">Link berhasil disalin!</span>
+    </div>
+
+    <!-- Template Card (Disembunyikan, digunakan untuk clone) -->
+    <template id="card-template">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col transition-shadow hover:shadow-md">
+            <div class="h-48 bg-slate-100 relative group p-2 flex items-center justify-center">
+                <img src="" alt="Preview" class="preview-img max-h-full max-w-full object-contain drop-shadow-sm">
+                <!-- Label format -->
+                <div class="absolute top-2 right-2 bg-blue-500 text-white text-xs font-bold px-2 py-1 rounded shadow">PNG</div>
+            </div>
+            
+            <div class="p-4 flex flex-col flex-grow">
+                <h4 class="filename text-sm font-semibold text-slate-800 truncate mb-3" title="nama-file.png">nama-file.png</h4>
+                
+                <div class="flex-grow flex flex-col gap-3">
+                    <!-- Input Link -->
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 mb-1">Direct Link (Publik / Blob)</label>
+                        <div class="flex">
+                            <input type="text" readonly class="link-input flex-grow bg-slate-50 border border-slate-200 rounded-l-lg px-3 py-2 text-xs text-slate-600 focus:outline-none focus:border-blue-400 focus:bg-white transition-colors" value="Memproses...">
+                            <button class="copy-btn bg-slate-100 border border-slate-200 border-l-0 rounded-r-lg px-3 py-2 text-slate-600 hover:bg-slate-200 hover:text-blue-600 transition-colors" title="Salin Link">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Action -->
+                    <div class="flex gap-2 mt-auto">
+                        <button class="copy-full-btn flex-1 bg-white border border-slate-300 text-slate-700 font-medium text-xs py-2 px-3 rounded-lg hover:bg-slate-50 hover:text-blue-600 transition-colors flex items-center justify-center gap-1">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+                            Salin Link
+                        </button>
+                        <a href="#" download class="download-btn flex-1 bg-blue-500 text-white font-medium text-xs py-2 px-3 rounded-lg hover:bg-blue-600 transition-colors flex items-center justify-center gap-1 text-center">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            Unduh
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <script>
+        const dropZone = document.getElementById('drop-zone');
+        const dropArea = document.getElementById('drop-area');
+        const fileInput = document.getElementById('file-input');
+        const resultsContainer = document.getElementById('results-container');
+        const resultsGrid = document.getElementById('results-grid');
+        const template = document.getElementById('card-template');
+        const apiKeyInput = document.getElementById('api-key-input');
+
+        // Setup API Key persisten menggunakan localStorage
+        const DEFAULT_API_KEY = "377c213f25da3221aab19ed8dcf22136";
+        const storedApiKey = localStorage.getItem('imgbb_api_key');
+        
+        if (storedApiKey !== null) {
+            apiKeyInput.value = storedApiKey;
+        } else {
+            apiKeyInput.value = DEFAULT_API_KEY;
+            localStorage.setItem('imgbb_api_key', DEFAULT_API_KEY);
+        }
+
+        // Simpan setiap kali ada perubahan input
+        apiKeyInput.addEventListener('input', (e) => {
+            localStorage.setItem('imgbb_api_key', e.target.value.trim());
+        });
+
+        // Setup Drag & Drop events
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropArea.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropArea.addEventListener(eventName, () => {
+                dropArea.classList.add('border-blue-500', 'bg-blue-50');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropArea.addEventListener(eventName, () => {
+                dropArea.classList.remove('border-blue-500', 'bg-blue-50');
+            }, false);
+        });
+
+        dropArea.addEventListener('drop', (e) => {
+            let dt = e.dataTransfer;
+            let files = dt.files;
+            handleFiles(files);
+        });
+
+        fileInput.addEventListener('change', function() {
+            handleFiles(this.files);
+            this.value = ''; // Reset input agar bisa pilih file yang sama lagi
+        });
+
+        function handleFiles(files) {
+            if (files.length === 0) return;
+            
+            // Tampilkan container hasil
+            resultsContainer.classList.remove('hidden');
+
+            [...files].forEach(file => {
+                if (!file.type.startsWith('image/')) {
+                    showToast('Harap unggah file gambar yang valid.', true);
+                    return;
+                }
+                processImage(file);
+            });
+        }
+
+        function processImage(file) {
+            const originalName = file.name;
+            const filenameWithoutExt = originalName.substring(0, originalName.lastIndexOf('.')) || originalName;
+            const newFilename = `${filenameWithoutExt}.png`;
+
+            const img = new Image();
+            const objectUrl = URL.createObjectURL(file);
+
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                canvas.width = img.width;
+                canvas.height = img.height;
+                
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0);
+
+                canvas.toBlob(function(blob) {
+                    // Render UI Card (aman dari error firstChild)
+                    const cardData = createResultCard(newFilename);
+                    
+                    const apiKey = apiKeyInput.value.trim();
+                    if (apiKey) {
+                        uploadToImgBB(blob, cardData, apiKey, newFilename);
+                    } else {
+                        // Jika tidak ada API Key, gunakan URL lokal saja
+                        const pngUrl = URL.createObjectURL(blob);
+                        finalizeCard(cardData, pngUrl, newFilename);
+                    }
+
+                    URL.revokeObjectURL(objectUrl);
+                }, 'image/png');
+            };
+
+            img.onerror = function() {
+                showToast(`Gagal memuat gambar: ${originalName}`, true);
+                URL.revokeObjectURL(objectUrl);
+            };
+
+            img.src = objectUrl;
+        }
+
+        function createResultCard(filename) {
+            const clone = template.content.cloneNode(true);
+            
+            // Ambil referensi sebelum append
+            const imgEl = clone.querySelector('.preview-img');
+            const inputEl = clone.querySelector('.link-input');
+            const downloadBtn = clone.querySelector('.download-btn');
+            const filenameEl = clone.querySelector('.filename');
+
+            filenameEl.textContent = filename;
+            filenameEl.title = filename;
+
+            const copyBtn = clone.querySelector('.copy-btn');
+            copyBtn.addEventListener('click', () => copyToClipboard(inputEl.value));
+
+            const copyFullBtn = clone.querySelector('.copy-full-btn');
+            copyFullBtn.addEventListener('click', () => copyToClipboard(inputEl.value));
+
+            inputEl.addEventListener('click', () => inputEl.select());
+
+            // Append ke DOM
+            resultsGrid.insertBefore(clone, resultsGrid.firstChild);
+
+            return { imgEl, inputEl, downloadBtn };
+        }
+
+        async function uploadToImgBB(blob, cardData, apiKey, filename) {
+            const formData = new FormData();
+            formData.append('image', blob, filename);
+
+            try {
+                const response = await fetch(`https://api.imgbb.com/1/upload?key=${apiKey}`, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    finalizeCard(cardData, data.data.url, filename);
+                    showToast('Berhasil mengunggah gambar!');
+                } else {
+                    throw new Error(data.error.message || "Gagal mengunggah");
+                }
+            } catch (error) {
+                console.error(error);
+                showToast("Gagal mengunggah. API Key mungkin salah. Memakai link lokal.", true);
+                const fallbackUrl = URL.createObjectURL(blob);
+                finalizeCard(cardData, fallbackUrl, filename);
+            }
+        }
+
+        function finalizeCard(cardData, url, filename) {
+            cardData.imgEl.src = url;
+            cardData.inputEl.value = url;
+            cardData.downloadBtn.href = url;
+            cardData.downloadBtn.download = filename;
+        }
+
+        function copyToClipboard(text) {
+            if (text === "Memproses..." || text === "Mengunggah ke server...") {
+                showToast('Harap tunggu proses selesai sebelum menyalin.', true);
+                return;
+            }
+            
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";
+            textArea.style.left = "-999999px";
+            textArea.style.top = "-999999px";
+            document.body.appendChild(textArea);
+            
+            textArea.focus();
+            textArea.select();
+
+            try {
+                const successful = document.execCommand('copy');
+                if (successful) showToast('Link berhasil disalin!');
+                else showToast('Gagal menyalin link.', true);
+            } catch (err) {
+                console.error('Fallback: Oops, tidak bisa copy', err);
+                showToast('Browser Anda tidak mendukung auto-copy.', true);
+            }
+
+            document.body.removeChild(textArea);
+        }
+
+        function clearAll() {
+            if(confirm('Apakah Anda yakin ingin menghapus semua hasil konversi?')) {
+                resultsGrid.innerHTML = '';
+                resultsContainer.classList.add('hidden');
+            }
+        }
+
+        let toastTimeout;
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            toastMsg.textContent = message;
+            
+            if (isError) {
+                toast.querySelector('svg').outerHTML = `<svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+            } else {
+                toast.querySelector('svg').outerHTML = `<svg class="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>`;
+            }
+
+            toast.classList.remove('opacity-0', 'translate-y-10');
+            clearTimeout(toastTimeout);
+            
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-10');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
